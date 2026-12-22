@@ -5,9 +5,11 @@
 
 #include <string.h>
 
-#include <QtWinExtras>
+#include <QImage>
 
 #include <Windows.h>
+#include <objbase.h>
+#include <shellapi.h>
 
 namespace WinIconExtract {
 
@@ -32,9 +34,10 @@ std::optional<QPixmap> IconInfoAsPixmap(const std::wstring& path) {
     WORD index = 0;
     auto hIcon = ExtractAssociatedIconW(0, (LPWSTR)pathBuffer.data(), &index);
     if (hIcon != 0) {
-        auto pixmap = QtWin::fromHICON(hIcon);
+        auto image = QImage::fromHICON(hIcon);
         DestroyIcon(hIcon);
-        return pixmap;
+        if (!image.isNull())
+            return QPixmap::fromImage(image);
     }
     return {};
 }

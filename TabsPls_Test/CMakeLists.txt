@@ -2,7 +2,8 @@ cmake_minimum_required(VERSION 3.11)
 
 project(TabsPlsTest)
 
-find_package(GTest)
+find_package(GTest REQUIRED)
+include(GoogleTest)
 add_library(GTest_lib INTERFACE)
 add_library(GTest_main INTERFACE)
 if(GTest_FOUND)
@@ -53,7 +54,7 @@ if(UNIX)
 endif()
 
 #Optionally include tests that use Python
-set(USE_PYTHON_TESTS CACHE BOOL ON "Also include tests related to Python components")
+option(USE_PYTHON_TESTS "Also include tests related to Python components" ON)
 if(USE_PYTHON_TESTS)
     set(FILESYSTEM_DEFS_INCLUDE_PATH ${CMAKE_SOURCE_DIR}/../TabsPls_Core/TabsPls_Core_StdFileSystem/include)
     add_subdirectory(../TabsPls_Python TabsPls_Python)
@@ -80,7 +81,9 @@ else()
 endif()
 
 gtest_add_tests(TARGET TabsPlsTest)
-gtest_add_tests(TARGET TabsPlsPluginsTest)
+if(TARGET TabsPlsPluginsTest)
+    gtest_add_tests(TARGET TabsPlsPluginsTest)
+endif()
 
 #Copy all Python DLLs to the build output, this is usually necessary on a Windows platform
 if(WIN32 AND USE_PYTHON_TESTS AND Python3_FOUND)

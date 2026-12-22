@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QRegularExpression>
 #include <QShortcut>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
@@ -169,7 +170,7 @@ static bool IsValidFileUrl(const QUrl& url) { return url.isValid() && url.scheme
 
 static std::vector<QUrl> DecodeFileUris(const QString& data) {
     std::vector<QUrl> uris;
-    for (const auto& uri : data.split(QRegExp("[\r\n]"), QString::SkipEmptyParts)) {
+    for (const auto& uri : data.split(QRegularExpression("[\r\n]"), Qt::SkipEmptyParts)) {
         const QUrl url(uri);
         if (!IsValidFileUrl(url))
             continue;

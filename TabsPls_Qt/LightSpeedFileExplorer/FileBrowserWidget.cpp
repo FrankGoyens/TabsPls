@@ -213,7 +213,7 @@ static auto SetupTopBar(QWidget& widget, const QString& initialDirectory) {
     vbox->addWidget(forwardButton);
     vbox->addWidget(directoryInputField);
     vbox->addWidget(newDirectoryButton);
-    vbox->setMargin(0);
+    vbox->setContentsMargins(0, 0, 0, 0);
 
     widget.setLayout(vbox);
 

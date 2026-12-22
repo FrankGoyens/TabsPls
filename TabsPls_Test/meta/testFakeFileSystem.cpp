@@ -88,7 +88,7 @@ TEST_F(FakeFileSystemTest, RemovedFileName) {
 }
 
 TEST_F(FakeFileSystemTest, _getRootPath) {
-#ifdef __unix__
+#if defined(__unix__) || defined(__APPLE__)
     EXPECT_EQ(FileSystem::_getRootPath(FileSystem::Separator() +
                                        FakeFileSystem::MergeUsingSeparator({"c", "users", "jeff", "file.txt"})),
               std::string("/"));

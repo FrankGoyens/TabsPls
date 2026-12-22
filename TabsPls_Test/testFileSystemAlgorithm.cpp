@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <iomanip>
 
 #include <TabsPlsCore/FileSystemAlgorithm.hpp>
 

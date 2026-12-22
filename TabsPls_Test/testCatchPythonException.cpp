@@ -7,6 +7,14 @@ std::vector<std::string> FormatPythonExceptionWithBacktrace();
 } // namespace ToolbarInternal
 
 namespace CatchPythonExceptionTests {
+TEST(CatchPythonExceptionTest, Send2TrashAvailableInEmbeddedPython) {
+    AcquiredPyObject module(PyImport_ImportModule("send2trash"));
+    ASSERT_TRUE(module.obj) << "Install send2trash for the Python interpreter used to build the tests";
+    AcquiredPyObject function(PyObject_GetAttrString(module.obj, "send2trash"));
+    ASSERT_TRUE(function.obj);
+    EXPECT_TRUE(PyCallable_Check(function.obj));
+}
+
 struct PythonInstance {
     PythonInstance() { Py_Initialize(); }
     ~PythonInstance() { Py_Finalize(); }

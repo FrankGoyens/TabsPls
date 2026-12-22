@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.16)
 
 project(LightSpeedFileExplorer LANGUAGES CXX)
 include(CPack)
@@ -15,7 +15,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt5 COMPONENTS Widgets LinguistTools REQUIRED)
+find_package(Qt6 COMPONENTS Widgets Concurrent REQUIRED)
 
 set(TS_FILES LightSpeedFileExplorer_en_GB.ts)
 
@@ -86,6 +86,9 @@ add_executable(LightSpeedFileExplorer
   
   ${TS_FILES}
 )
+if(APPLE)
+  set_target_properties(LightSpeedFileExplorer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+endif()
 
 target_link_libraries(LightSpeedFileExplorer PRIVATE TabsPls_Core TabsPls_Core_StdFileSystem)
 
@@ -122,7 +125,7 @@ else()
 endif()
 
 if(WIN32)
-  set(USE_WINAPI_ICON_PROVIDER ON CACHE BOOL "Use the Windows API to be able to retrieve icons associated with files (for display purposes). Requires QtWinExtras.")
+  set(USE_WINAPI_ICON_PROVIDER ON CACHE BOOL "Use the Windows API to retrieve icons associated with files.")
   if(USE_WINAPI_ICON_PROVIDER)
     message(STATUS "TabsPls Windows API icon provider will be used")
     target_sources(LightSpeedFileExplorer PRIVATE TabsPls_WinIconExtract/AssociatedIconProvider.cpp)
@@ -135,8 +138,7 @@ if(WIN32)
         set_source_files_properties(TabsPls_WinIconExtract/WinIconExtract/WinIconExtract.cpp PROPERTIES COMPILE_FLAGS -Wno-nonportable-include-path)
     endif()
 
-    find_package(Qt5WinExtras CONFIG REQUIRED)
-    target_link_libraries(LightSpeedFileExplorer PRIVATE Qt5::WinExtras Qt5::WinExtrasPrivate)
+    target_link_libraries(LightSpeedFileExplorer PRIVATE shell32 ole32)
   endif()
 
   #Provision resource file for icons and such
@@ -165,20 +167,27 @@ endif()
 
 #Link against required Qt component
 target_link_libraries(LightSpeedFileExplorer
-  PRIVATE Qt5::Widgets)
+  PRIVATE Qt6::Widgets Qt6::Concurrent)
 
 #Put the icon file in the build folder
-configure_file(../../res/boot_icon_32.png ${CMAKE_SOURCE_DIR}/res COPYONLY)
+configure_file(../../res/boot_icon_32.png ${CMAKE_CURRENT_BINARY_DIR}/res/boot_icon_32.png COPYONLY)
 set(TABSPLS_APP_ICON boot_icon_32.png)
-configure_file(res/resources.qrc.template ${CMAKE_SOURCE_DIR}/res/resources.qrc)
-target_sources(LightSpeedFileExplorer PRIVATE ${CMAKE_SOURCE_DIR}/res/resources.qrc)
+configure_file(res/resources.qrc.template ${CMAKE_CURRENT_BINARY_DIR}/res/resources.qrc)
+target_sources(LightSpeedFileExplorer PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/res/resources.qrc)
 
-qt5_create_translation(QM_FILES ${CMAKE_SOURCE_DIR} ${TS_FILES})
-
-#Build EscapePod and put it in the same directory as the LightSpeedFileExplorer executable
+# Build EscapePod alongside the application.
 add_subdirectory(EscapePod)
-add_custom_command(TARGET LightSpeedFileExplorer 
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:EscapePod>/$<TARGET_FILE_NAME:EscapePod> $<TARGET_FILE_DIR:LightSpeedFileExplorer>/$<TARGET_FILE_NAME:EscapePod>
-    COMMENT "Copying the EscapePod executable to LightSpeedFileExplorer's output directory..."
-)
+if(APPLE)
+  set_target_properties(EscapePod PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+else()
+  add_custom_command(TARGET LightSpeedFileExplorer POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:EscapePod> $<TARGET_FILE_DIR:LightSpeedFileExplorer>
+      COMMENT "Copying EscapePod alongside LightSpeedFileExplorer..."
+  )
+endif()
 add_dependencies(LightSpeedFileExplorer EscapePod)
+
+if(APPLE)
+  file(GENERATE OUTPUT "$<TARGET_FILE_DIR:LightSpeedFileExplorer>/qt.conf"
+       CONTENT "[Paths]\nPlugins=${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}\n")
+endif()
