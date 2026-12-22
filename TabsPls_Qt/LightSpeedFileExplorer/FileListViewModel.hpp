@@ -1,23 +1,24 @@
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <vector>
+
 #include <QAbstractTableModel>
 
 #include <QIcon>
+#include <QSet>
 #include <QString>
 
-#include <TabsPlsCore/FileSystemDirectory.hpp>
-#include <TabsPlsCore/FileSystemFilePath.hpp>
-
 #include "DirectoryChanger.hpp"
-#include "FileEntryModel.hpp"
 
 class QStyle;
-class QRunnable;
 
 class FileListViewModel final : public QAbstractTableModel, public DirectoryChanger {
     Q_OBJECT
 
   public:
     FileListViewModel(QObject* parent, QStyle& styleProvider, const QString& initialDirectory);
-    ~FileListViewModel() noexcept = default;
+    ~FileListViewModel() noexcept override;
 
     /*Qt table model implementation*/
     int rowCount(const QModelIndex& = QModelIndex()) const override;
@@ -39,14 +40,16 @@ class FileListViewModel final : public QAbstractTableModel, public DirectoryChan
     void ChangeDirectory(const QString&) override;
     void RefreshDirectory(const QString&) override;
     std::optional<std::string> ClaimError() override;
+    bool IsLoading() const { return m_loading; }
+
+  signals:
+    void loadingChanged(bool loading);
+    void directoryLoadFailed(const QString& message);
 
   private slots:
     void RefreshIcon(QIcon, const QString& fullPath, QVariant reference);
 
   private:
-    std::vector<FileSystem::Directory> m_directoryEntries;
-    std::vector<FileEntryModel::FileEntry> m_fileEntries;
-
     std::vector<QString> m_displayName;
     std::vector<QString> m_displaySize;
     std::vector<QString> m_displayDateModified;
@@ -56,12 +59,13 @@ class FileListViewModel final : public QAbstractTableModel, public DirectoryChan
     QStyle& m_styleProvider;
 
     std::optional<std::string> m_error;
+    std::shared_ptr<std::atomic_bool> m_cancelled;
+    bool m_loading = false;
+    int m_fileCount = 0;
+    int m_parentRowCount = 0;
+    mutable QSet<int> m_requestedIconRows;
 
-    void FillModelDataCheckingForRoot(const QString& dir);
-    void FillModelData();
-    void FillIcons();
-
-    QRunnable* MakeIconRetrievalThread(const std::wstring& fullPathStdString, int index);
+    void StartIconRetrieval(int row) const;
 
     std::optional<std::reference_wrapper<const std::vector<QString>>> GetDisplayDataForColumn(int column) const;
     [[nodiscard]] bool ShouldProceedWithRename(int row, int col, const QString& value);

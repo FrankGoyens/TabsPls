@@ -1,7 +1,7 @@
 #include "EscapePodLauncher.hpp"
 
-#include <QDebug>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QProcess>
 #include <QUrl>

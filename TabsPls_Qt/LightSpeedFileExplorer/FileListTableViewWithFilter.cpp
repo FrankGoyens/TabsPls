@@ -3,6 +3,9 @@
 #include <QAbstractItemModel>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "FileBrowserViewModelSwitcher.hpp"
@@ -82,8 +85,28 @@ FileListTableViewWithFilter::FileListTableViewWithFilter(std::shared_ptr<Current
     });
 
     auto* vbox = new QVBoxLayout;
+    auto* loadingBar = new QProgressBar;
+    loadingBar->setRange(0, 0);
+    loadingBar->hide();
+    auto* loadingTimer = new QTimer(this);
+    loadingTimer->setSingleShot(true);
+    loadingTimer->setTimerType(Qt::PreciseTimer);
+    loadingTimer->setInterval(1000);
+    connect(loadingTimer, &QTimer::timeout, loadingBar, &QWidget::show);
+    const auto setLoading = [loadingBar, loadingTimer](bool loading) {
+        loadingTimer->stop();
+        loadingBar->hide();
+        if (loading)
+            loadingTimer->start();
+    };
+    connect(m_viewModelSwitcher.get(), &FileBrowserViewModelProvider::loadingChanged, this, setLoading);
+    connect(m_viewModelSwitcher.get(), &FileBrowserViewModelProvider::directoryLoadFailed, this,
+            [this](const QString& message) { QMessageBox::critical(this, tr("Unable to load directory"), message); });
+    if (const auto* hierarchyModel = qobject_cast<FileListViewModel*>(m_fileListTableView->model()))
+        setLoading(hierarchyModel->IsLoading());
 
     vbox->addWidget(m_fileListTableView);
+    vbox->addWidget(loadingBar);
     vbox->addWidget(m_filterField);
 
     vbox->setContentsMargins(0, 0, 0, 0);

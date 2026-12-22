@@ -21,6 +21,7 @@ Have the same file explorer on all platforms.
 * Tab support
 * Drag 'n Drop: Drag files and/or directories to other programs, or from other programs.
 * Instant filter: no separate searching context. Just type, and only the matching files and directories remain.
+* Hierarchical directory listings load in the background, with a progress indicator for slower loads.
 * Directory flattening: recursively show all files under a directory.
 * Address bar tab-completion: press tab while typing a directory address to append the next directory.
 * Recycle: Send files/directories to the Trash (or Recycling bin) where you may still retrieve them.
@@ -81,6 +82,14 @@ cmake -S TabsPls_Test -B TabsPls_Qt/LightSpeedFileExplorer/build/tests -G Ninja 
   -DPython3_EXECUTABLE=/usr/bin/python3
 cmake --build TabsPls_Qt/LightSpeedFileExplorer/build/tests
 ctest --test-dir TabsPls_Qt/LightSpeedFileExplorer/build/tests --output-on-failure
+```
+
+To also run the Qt file browser tests, enable them in the application build:
+
+```sh
+cmake -S TabsPls_Qt/LightSpeedFileExplorer -B TabsPls_Qt/LightSpeedFileExplorer/build -DTABSPLS_BUILD_QT_TESTS=ON
+cmake --build TabsPls_Qt/LightSpeedFileExplorer/build --target FileBrowserQtTests
+ctest --test-dir TabsPls_Qt/LightSpeedFileExplorer/build -R FileBrowserQtTests --output-on-failure
 ```
 
 ### Main app

@@ -1,9 +1,11 @@
 #include "FileListViewModel.hpp"
 
-#include <thread>
+#include <algorithm>
 
+#include <QFutureWatcher>
 #include <QStyle>
 #include <QThreadPool>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <TabsPlsCore/FileSystem.hpp>
 #include <TabsPlsCore/FileSystemAlgorithm.hpp>
@@ -12,6 +14,7 @@
 #include <TabsPlsCore/TargetDirectoryConstraints.hpp>
 
 #include "AssociatedIconProvider.hpp"
+#include "FileEntryModel.hpp"
 #include "FileSystemDefsConversion.hpp"
 #include "IconRetrievalRunnable.hpp"
 
@@ -21,56 +24,86 @@ using FileSystem::StringConversion::ToRawPath;
 namespace {
 const std::vector<QString> tableHeaders = {QObject::tr("Name"), QObject::tr("Size"), QObject::tr("Date modified")};
 
-struct GetFilesInDirectoryException : std::exception {
-    GetFilesInDirectoryException(const char* message_) : message(message_) {}
-
-    const char* what() const noexcept override { return message.c_str(); }
-
-    std::string message;
+struct DirectoryContents {
+    std::vector<QString> names;
+    std::vector<QString> sizes;
+    std::vector<QString> dates;
+    std::vector<QString> paths;
+    int fileCount = 0;
+    int parentRowCount = 0;
+    QString error;
 };
-} // namespace
 
-static std::pair<std::vector<FileEntryModel::FileEntry>, std::vector<FileSystem::Directory>>
-GetFilesInDirectoryWithFSCatch(const FileSystem::Directory& dir) {
+DirectoryContents RetrieveDirectoryContents(const QString& directory, const std::atomic_bool& cancelled) {
+    DirectoryContents result;
     try {
+        const auto rawPath = ToRawPath(directory);
+        const auto dir = FileSystem::Directory::FromPath(rawPath);
+        if (!dir || TargetDirectoryConstraints::IsIncompleteWindowsRootPath(rawPath)) {
+            result.error = QObject::tr("The directory is not accessible.");
+            return result;
+        }
+
         std::vector<FileSystem::FilePath> files;
         std::vector<FileSystem::Directory> dirs;
 
-        for (const auto& entry : FileSystem::GetFilesInDirectory(dir)) {
+        for (const auto& entry : FileSystem::GetFilesInDirectory(*dir)) {
+            if (cancelled)
+                return {};
             if (auto file = FileSystem::FilePath::FromPath(entry)) {
                 files.emplace_back(*file);
                 continue;
             }
 
-            if (auto dir = FileSystem::Directory::FromPath(entry))
-                dirs.emplace_back(*dir);
+            if (auto subdir = FileSystem::Directory::FromPath(entry))
+                dirs.emplace_back(*subdir);
         }
 
-        return std::make_pair(FileEntryModel::FilesAsModelEntries(files), dirs);
+        if (!TargetDirectoryConstraints::DirIsRoot(rawPath)) {
+            result.names.emplace_back("..");
+            result.sizes.emplace_back("");
+            result.dates.emplace_back("");
+            result.paths.emplace_back("..");
+            result.parentRowCount = 1;
+        }
+
+        result.fileCount = static_cast<int>(files.size());
+        for (const auto& file : files) {
+            if (cancelled)
+                return {};
+            result.names.push_back(FromRawPath(FileSystem::GetFilename(file)));
+            result.sizes.push_back(FileEntryModel::FormatSize(FileSystem::GetFileSize(file)));
+            result.dates.push_back(FileEntryModel::FormatDateLastModified(FileSystem::GetLastWriteTime(file)));
+            result.paths.push_back(FromRawPath(file.path()));
+        }
+        for (const auto& subdir : dirs) {
+            if (cancelled)
+                return {};
+            result.names.push_back(FromRawPath(FileSystem::GetDirectoryname(subdir)));
+            result.sizes.emplace_back("");
+            result.dates.emplace_back("");
+            result.paths.push_back(FromRawPath(subdir.path()));
+        }
     } catch (const std::exception& e) {
-        throw GetFilesInDirectoryException(e.what());
+        result.error = QString::fromLocal8Bit(e.what());
     }
-
-    return {{}, {}};
+    return result;
 }
-
-static std::pair<std::vector<FileEntryModel::FileEntry>, std::vector<FileSystem::Directory>>
-RetrieveDirectoryContents(const QString& directory) {
-    const auto rawPath = ToRawPath(directory);
-    if (auto dir = FileSystem::Directory::FromPath(rawPath))
-        if (!TargetDirectoryConstraints::IsIncompleteWindowsRootPath(rawPath))
-            return GetFilesInDirectoryWithFSCatch(*dir);
-
-    return {{}, {}};
-}
+} // namespace
 
 FileListViewModel::FileListViewModel(QObject* parent, QStyle& styleProvider, const QString& initialDirectory)
     : QAbstractTableModel(parent), m_styleProvider(styleProvider) {
-    std::tie(m_fileEntries, m_directoryEntries) = RetrieveDirectoryContents(initialDirectory);
-    FillModelDataCheckingForRoot(initialDirectory);
+    ChangeDirectory(initialDirectory);
+}
+
+FileListViewModel::~FileListViewModel() noexcept {
+    if (m_cancelled)
+        *m_cancelled = true;
 }
 
 QVariant FileListViewModel::data(const QModelIndex& index, int role) const {
+    if (!index.isValid() || index.row() < 0 || static_cast<size_t>(index.row()) >= m_displayName.size())
+        return {};
     switch (role) {
     case Qt::EditRole:
     case Qt::DisplayRole:
@@ -81,8 +114,12 @@ QVariant FileListViewModel::data(const QModelIndex& index, int role) const {
     case Qt::UserRole:
         return m_fullPaths[index.row()];
     case Qt::DecorationRole:
-        if (index.column() == 0)
+        if (index.column() == 0) {
+            if (index.row() >= m_parentRowCount && index.row() < m_parentRowCount + m_fileCount)
+                StartIconRetrieval(index.row());
             return m_icons[index.row()];
+        }
+        break;
     default:
         break;
     }
@@ -184,16 +221,63 @@ Qt::ItemFlags FileListViewModel::flags(const QModelIndex& index) const {
 }
 
 void FileListViewModel::ChangeDirectory(const QString& dir) {
+    if (m_cancelled)
+        *m_cancelled = true;
+    m_cancelled = std::make_shared<std::atomic_bool>(false);
+    const auto cancelled = m_cancelled;
+
     beginResetModel();
-    try {
-        std::tie(m_fileEntries, m_directoryEntries) = RetrieveDirectoryContents(dir);
-        m_displaySize.clear();
-        m_displayDateModified.clear();
-    } catch (const GetFilesInDirectoryException& e) {
-        m_error = e.what();
-    }
-    FillModelDataCheckingForRoot(dir);
+    m_displayName.clear();
+    m_displaySize.clear();
+    m_displayDateModified.clear();
+    m_fullPaths.clear();
+    m_icons.clear();
+    m_requestedIconRows.clear();
+    m_fileCount = 0;
+    m_parentRowCount = 0;
     endResetModel();
+
+    m_loading = true;
+    emit loadingChanged(true);
+    auto* watcher = new QFutureWatcher<DirectoryContents>(this);
+    connect(watcher, &QFutureWatcher<DirectoryContents>::finished, this, [this, watcher, cancelled] {
+        watcher->deleteLater();
+        if (*cancelled)
+            return;
+        auto result = watcher->future().takeResult();
+
+        if (!result.error.isEmpty()) {
+            m_loading = false;
+            emit loadingChanged(false);
+            if (!*cancelled)
+                emit directoryLoadFailed(result.error);
+            return;
+        }
+
+        if (!result.names.empty()) {
+            beginInsertRows({}, 0, static_cast<int>(result.names.size()) - 1);
+            m_displayName = std::move(result.names);
+            m_displaySize = std::move(result.sizes);
+            m_displayDateModified = std::move(result.dates);
+            m_fullPaths = std::move(result.paths);
+            m_fileCount = result.fileCount;
+            m_parentRowCount = result.parentRowCount;
+            const auto dirIcon = m_styleProvider.standardIcon(QStyle::SP_DirIcon);
+            const auto fileIcon = m_styleProvider.standardIcon(QStyle::SP_FileIcon);
+            m_icons.assign(m_displayName.size(), dirIcon);
+            std::fill_n(m_icons.begin() + m_parentRowCount, m_fileCount, fileIcon);
+            endInsertRows();
+        }
+        if (*cancelled)
+            return;
+        m_loading = false;
+        emit loadingChanged(false);
+    });
+    watcher->setFuture(QtConcurrent::run([dir, cancelled] {
+        if (*cancelled)
+            return DirectoryContents{};
+        return RetrieveDirectoryContents(dir, *cancelled);
+    }));
 }
 
 void FileListViewModel::RefreshDirectory(const QString& dir) { ChangeDirectory(dir); }
@@ -204,92 +288,13 @@ std::optional<std::string> FileListViewModel::ClaimError() {
     return temp;
 }
 
-template <typename FileContainer, typename DirContainer>
-static auto CombineAllEntriesIntoNameVec(const FileContainer& files, const DirContainer& dirs) {
-    std::vector<QString> names;
-    std::transform(begin(files), end(files), std::back_inserter(names),
-                   [&](const auto& file) { return FromRawPath(FileSystem::GetFilename(file)); });
-    std::transform(begin(dirs), end(dirs), std::back_inserter(names),
-                   [&](const auto& dir) { return FromRawPath(FileSystem::GetDirectoryname(dir)); });
-    return names;
-}
-
-template <typename FileContainer, typename DirContainer>
-static auto CombineAllEntriesIntoFullPathsVec(const FileContainer& files, const DirContainer& dirs) {
-    std::vector<QString> fullPaths;
-    std::transform(begin(files), end(files), std::back_inserter(fullPaths),
-                   [&](const auto& file) { return FromRawPath(file.path()); });
-    std::transform(begin(dirs), end(dirs), std::back_inserter(fullPaths),
-                   [&](const auto& dir) { return FromRawPath(dir.path()); });
-    return fullPaths;
-}
-
-void FileListViewModel::FillModelDataCheckingForRoot(const QString& dir) {
-    FillModelData();
-
-    if (!TargetDirectoryConstraints::DirIsRoot(ToRawPath(dir))) {
-        m_displayName.insert(m_displayName.begin(), "..");
-        m_displaySize.insert(m_displaySize.begin(), "");
-        m_displayDateModified.insert(m_displayDateModified.begin(), "");
-        m_fullPaths.insert(m_fullPaths.begin(), "..");
-        m_icons.insert(m_icons.begin(), m_styleProvider.standardIcon(QStyle::SP_DirIcon));
-    }
-}
-
-void FileListViewModel::FillModelData() {
-    m_displayName = CombineAllEntriesIntoNameVec(FilePathsFromEntries(m_fileEntries), m_directoryEntries);
-
-    std::transform(m_fileEntries.begin(), m_fileEntries.end(), std::back_inserter(m_displaySize),
-                   [](const auto& entry) { return FileEntryModel::FormatSize(entry.size); });
-
-    const std::vector<QString> dummyStrings(m_directoryEntries.size(), "");
-    m_displaySize.insert(m_displaySize.end(), dummyStrings.begin(), dummyStrings.end());
-
-    std::transform(
-        m_fileEntries.begin(), m_fileEntries.end(), std::back_inserter(m_displayDateModified),
-        [](const auto& entry) { return FileEntryModel::FormatDateLastModified(entry.lastModificationDate); });
-
-    m_displayDateModified.insert(m_displayDateModified.end(), dummyStrings.begin(), dummyStrings.end());
-
-    m_fullPaths = CombineAllEntriesIntoFullPathsVec(FilePathsFromEntries(m_fileEntries), m_directoryEntries);
-    FillIcons();
-}
-
-void FileListViewModel::FillIcons() {
-    const auto dirIcon = m_styleProvider.standardIcon(QStyle::SP_DirIcon);
-    const auto fileIcon = m_styleProvider.standardIcon(QStyle::SP_FileIcon);
-
-    m_icons.clear();
-
-    int index = -1;
-
-    std::vector<std::reference_wrapper<QRunnable>> iconRetrievalRunnables;
-
-    std::transform(m_fullPaths.begin(), m_fullPaths.end(), std::back_inserter(m_icons), [&](const auto& fullPath) {
-        const auto fullPathStdString = ToRawPath(fullPath);
-        ++index;
-        if (FileSystem::IsDirectory(fullPathStdString)) {
-            return dirIcon;
-        } else if (FileSystem::IsRegularFile(fullPathStdString)) {
-            if (auto* runnable = MakeIconRetrievalThread(fullPathStdString, index))
-                iconRetrievalRunnables.push_back(std::ref(*runnable));
-            return fileIcon;
-        }
-
-        return QIcon();
-    });
-
-    std::for_each(iconRetrievalRunnables.begin(), iconRetrievalRunnables.end(),
-                  [](QRunnable& runnable) { QThreadPool::globalInstance()->start(&runnable); });
-}
-
-QRunnable* FileListViewModel::MakeIconRetrievalThread(const std::wstring& fullPathStdString, int index) {
-    if (AssociatedIconProvider::ComponentIsAvailable() /*Don't start making threads that don't do anything*/) {
-        auto* runnable = new IconRetrievalRunnable(fullPathStdString, index);
-        connect(runnable, &IconRetrievalRunnable::resultReady, this, &FileListViewModel::RefreshIcon);
-        return runnable;
-    }
-    return nullptr;
+void FileListViewModel::StartIconRetrieval(int row) const {
+    if (!AssociatedIconProvider::ComponentIsAvailable() || m_requestedIconRows.contains(row))
+        return;
+    m_requestedIconRows.insert(row);
+    auto* runnable = new IconRetrievalRunnable(ToRawPath(m_fullPaths[row]), row);
+    connect(runnable, &IconRetrievalRunnable::resultReady, this, &FileListViewModel::RefreshIcon);
+    QThreadPool::globalInstance()->start(runnable);
 }
 
 int FileListViewModel::rowCount(const QModelIndex&) const { return static_cast<int>(m_displayName.size()); }
@@ -313,9 +318,6 @@ void FileListViewModel::RefreshIcon(QIcon icon, const QString& fullPath, QVarian
         return;
 
     int index = reference.toInt();
-
-    if (m_fullPaths.front() == "..")
-        ++index;
 
     /*Don't update unless it's still the right filepath for the given index
     Also don't update when the index is out of range*/
