@@ -33,11 +33,62 @@ There are two buildable components. The main application and the test applicatio
 ### C++ standard
 At least c++17 is required.
 
+### macOS (Qt 6)
+
+From the repository root, install CMake, Ninja, Qt Base 6 and Google Test with
+Homebrew (if they are not already installed):
+
+```sh
+brew install cmake ninja qtbase googletest
+```
+
+Homebrew's Qt 6 and a linked `qt@5` can conflict. Do not unlink an existing Qt
+installation without considering other applications; an existing unlinked Qt 6
+installation can be used via `CMAKE_PREFIX_PATH` instead.
+
+The Python interpreter needs its development headers/library and the
+`send2trash` module. This example uses the Xcode system Python; choose another
+interpreter with matching development files if preferred:
+
+```sh
+/usr/bin/python3 -c "import send2trash"
+# If missing, install for the selected interpreter, for example:
+/usr/bin/python3 -m pip install --user send2trash
+```
+
+Configure, build, and run (replace the Python path if using another interpreter):
+
+```sh
+cmake -S TabsPls_Qt/LightSpeedFileExplorer -B TabsPls_Qt/LightSpeedFileExplorer/build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase);$(brew --prefix googletest)" \
+  -DPython3_EXECUTABLE=/usr/bin/python3
+cmake --build TabsPls_Qt/LightSpeedFileExplorer/build
+TabsPls_Qt/LightSpeedFileExplorer/build/bin/LightSpeedFileExplorer
+```
+
+The application starts in the current working directory. Toolbar plugins are
+loaded from its `toolbars` subdirectory. Windows-specific icons and the Windows
+native context menu are disabled on macOS; Python support remains enabled.
+The build-tree `qt.conf` points to the chosen Qt installation's plugins, so this
+is a development build rather than a portable app bundle.
+
+Build and run the core and Python tests in the same build tree:
+
+```sh
+cmake -S TabsPls_Test -B TabsPls_Qt/LightSpeedFileExplorer/build/tests -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="$(brew --prefix googletest)" \
+  -DPython3_EXECUTABLE=/usr/bin/python3
+cmake --build TabsPls_Qt/LightSpeedFileExplorer/build/tests
+ctest --test-dir TabsPls_Qt/LightSpeedFileExplorer/build/tests --output-on-failure
+```
+
 ### Main app
 Dependencies:
 * cmake (for building)
-* Qt 5.12+ Widgets and Linguisttools
+* Qt 6 Widgets and Concurrent
 * \<filesystem\> (from C++17 standard library)
+* Python development files and `send2trash` when Python support is enabled
 
 Building:
 1. Navigate to the folder where you want to build

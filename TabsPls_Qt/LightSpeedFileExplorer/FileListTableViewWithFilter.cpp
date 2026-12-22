@@ -86,7 +86,7 @@ FileListTableViewWithFilter::FileListTableViewWithFilter(std::shared_ptr<Current
     vbox->addWidget(m_fileListTableView);
     vbox->addWidget(m_filterField);
 
-    vbox->setMargin(0);
+    vbox->setContentsMargins(0, 0, 0, 0);
 
     setLayout(vbox);
 

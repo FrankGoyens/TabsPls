@@ -5,13 +5,13 @@
 
 #include <QDialog>
 #include <QFutureWatcher>
+#include <QStringList>
 
 namespace TabsPlsPython::Send2Trash {
 struct AggregatedResult;
 }
 class QObjectProgressReport;
 class QProgressBar;
-class QStringList;
 
 class FutureWatchDialog : public QDialog {
     Q_OBJECT
