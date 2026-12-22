@@ -43,10 +43,16 @@ bool FileBrowserViewModelSwitcher::SwitchingIsPossible() const {
 }
 
 void FileBrowserViewModelSwitcher::ConnectModelRedirectionSignals(QAbstractItemModel* model) {
-    QObject::connect(model, &QAbstractTableModel::modelReset, [this] { emit modelReset(); });
-    QObject::connect(model, &QAbstractTableModel::rowsInserted, [this](const QModelIndex& parent, int first, int last) {
-        emit rowsInserted(parent, first, last);
-    });
+    QObject::connect(model, &QAbstractTableModel::modelReset, this, [this] { emit modelReset(); });
+    QObject::connect(
+        model, &QAbstractTableModel::rowsInserted, this,
+        [this](const QModelIndex& parent, int first, int last) { emit rowsInserted(parent, first, last); });
+    if (auto* hierarchyModel = qobject_cast<FileListViewModel*>(model)) {
+        QObject::connect(hierarchyModel, &FileListViewModel::loadingChanged, this,
+                         &FileBrowserViewModelProvider::loadingChanged);
+        QObject::connect(hierarchyModel, &FileListViewModel::directoryLoadFailed, this,
+                         &FileBrowserViewModelProvider::directoryLoadFailed);
+    }
 }
 
 template <typename Model> void FileBrowserViewModelSwitcher::RequestModel() {
@@ -59,5 +65,7 @@ template <typename Model> void FileBrowserViewModelSwitcher::RequestModel() {
         ConnectModelRedirectionSignals(model);
         delete currentModel;
         emit modelReset();
+        const auto* hierarchyModel = qobject_cast<FileListViewModel*>(model);
+        emit loadingChanged(hierarchyModel && hierarchyModel->IsLoading());
     }
 }

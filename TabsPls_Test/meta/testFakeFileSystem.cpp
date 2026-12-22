@@ -116,10 +116,9 @@ static void FillJeffDirectory() {
 static auto MakeExpectedComponentsAbsolutePaths(const std::vector<FileSystem::Name>& components,
                                                 const FileSystem::RawPath& basePath) {
     std::vector<FileSystem::RawPath> absoluteComponents;
-    std::transform(components.begin(), components.end(), std::back_inserter(absoluteComponents),
-                   [&basePath](const auto& component) {
-                       return FakeFileSystem::MergeUsingSeparator({basePath, component});
-                   });
+    std::transform(
+        components.begin(), components.end(), std::back_inserter(absoluteComponents),
+        [&basePath](const auto& component) { return FakeFileSystem::MergeUsingSeparator({basePath, component}); });
     return absoluteComponents;
 }
 

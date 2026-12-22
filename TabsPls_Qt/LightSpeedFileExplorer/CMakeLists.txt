@@ -187,6 +187,25 @@ else()
 endif()
 add_dependencies(LightSpeedFileExplorer EscapePod)
 
+option(TABSPLS_BUILD_QT_TESTS "Build Qt file browser tests" OFF)
+if(TABSPLS_BUILD_QT_TESTS)
+  find_package(Qt6 COMPONENTS Test REQUIRED)
+  enable_testing()
+  get_target_property(qt_test_sources LightSpeedFileExplorer SOURCES)
+  list(REMOVE_ITEM qt_test_sources main.cpp)
+  add_executable(FileBrowserQtTests ${qt_test_sources} tests/FileBrowserQtTests.cpp)
+  target_include_directories(FileBrowserQtTests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    $<TARGET_PROPERTY:LightSpeedFileExplorer,INCLUDE_DIRECTORIES>)
+  target_link_libraries(FileBrowserQtTests PRIVATE
+    $<TARGET_PROPERTY:LightSpeedFileExplorer,LINK_LIBRARIES> Qt6::Test)
+  if(APPLE)
+    set_target_properties(FileBrowserQtTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+  endif()
+  add_test(NAME FileBrowserQtTests COMMAND FileBrowserQtTests)
+  set_tests_properties(FileBrowserQtTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 if(APPLE)
   file(GENERATE OUTPUT "$<TARGET_FILE_DIR:LightSpeedFileExplorer>/qt.conf"
        CONTENT "[Paths]\nPlugins=${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}\n")
