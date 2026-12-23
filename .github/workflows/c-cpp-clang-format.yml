@@ -6,16 +6,21 @@ on:
   pull_request:
     branches: [ master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
 
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Get dependencies from apt
-        run: sudo apt install clang-format-10
-      - uses: actions/checkout@v2
+        run: sudo apt-get update && sudo apt-get install -y clang-format-18
+      - uses: actions/checkout@v4
 
       - name: Run clang format check script
+        env:
+          CLANG_FORMAT: clang-format-18
         run: sh ${{ github.workspace }}/clang_format_check_all.sh
         working-directory: ${{ github.workspace }}

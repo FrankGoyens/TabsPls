@@ -75,7 +75,7 @@ static std::variant<int, float> CombineSizeAndMantissa(uintmax_t bytes, double b
     return std::stoi(oss.str());
 }
 
-ScaledFileSize ScaleSizeToLargestPossibleUnit(uintmax_t bytes) {
+ScaledFileSize ScaleSizeToLargestPossibleUnit(std::uintmax_t bytes) {
     if (bytes == 0)
         return {0, "B"};
 

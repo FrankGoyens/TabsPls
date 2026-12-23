@@ -6,21 +6,29 @@ on:
   pull_request:
     branches: [ master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
 
-    runs-on: windows-2019
+    runs-on: windows-2022
 
     env:
       tabspls_build_dir: '"${{ github.workspace }}/TabsPls_Qt/LightSpeedFileExplorer/build"'
       VCPKG_DEFAULT_TRIPLET: x64-windows
       VCPKG_INSTALLED_DIR: "${{ github.workspace }}/TabsPls_Qt/vcpkg/installed"
-      VCINSTALLDIR: "C:/Program Files (x86)/Microsoft Visual Studio/2019/Enterprise/VC"
+      VCINSTALLDIR: "C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC"
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
           submodules: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          architecture: x64
 
       - name: create build folder
         shell: bash
@@ -30,7 +38,7 @@ jobs:
         run: 'python "${{ github.workspace }}/TabsPls_Qt/LightSpeedFileExplorer/provision_embeddable_python.py" --platform x64-Windows --outdir ${{ env.tabspls_build_dir }}'
         shell: bash
 
-      - name: provision vcruntime libraries 
+      - name: provision vcruntime libraries
         run: '"${{ github.workspace }}/TabsPls_Qt/LightSpeedFileExplorer/provision_embeddable_vcruntime.sh" ${{ env.tabspls_build_dir }}/tabspls_embedded_vcruntime'
         shell: bash
 
@@ -60,8 +68,11 @@ jobs:
         run: 'find ${{ env.tabspls_build_dir }}'
         shell: bash
 
-      - uses: actions/upload-artifact@v3
+      - name: Package portable application
+        run: cmake --build ${{ env.tabspls_build_dir }} --config Release --target package
+
+      - uses: actions/upload-artifact@v4
         with:
           name: LightSpeedFileExplorer-portable
           path: TabsPls_Qt/LightSpeedFileExplorer/build/LightSpeedFileExplorer*.zip
-
+          if-no-files-found: error
