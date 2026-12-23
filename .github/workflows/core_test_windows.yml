@@ -30,4 +30,6 @@ jobs:
           cmake --build "${{ runner.temp }}/tabspls-test" --config Release
 
       - name: Run CTest
-        run: ctest --test-dir "${{ runner.temp }}/tabspls-test" -C Release --output-on-failure
+        run: |
+          $env:PYTHONPATH = (python -c "import sysconfig; print(sysconfig.get_path('purelib'))")
+          ctest --test-dir "${{ runner.temp }}/tabspls-test" -C Release --output-on-failure
