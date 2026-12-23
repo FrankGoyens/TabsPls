@@ -24,7 +24,8 @@ jobs:
 
       - name: Configure and build with CMake
         run: |
-          cmake -S "${{ github.workspace }}/TabsPls_Test" -B "${{ runner.temp }}/tabspls-test" -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+          $pythonExe = (python -c "import sys; print(sys.executable)")
+          cmake -S "${{ github.workspace }}/TabsPls_Test" -B "${{ runner.temp }}/tabspls-test" -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows "-DPython3_EXECUTABLE=$pythonExe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "${{ runner.temp }}/tabspls-test" --config Release
 
