@@ -6,25 +6,20 @@ on:
   pull_request:
     branches: [ master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
 
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Get dependencies from apt
-        run: sudo apt update && sudo apt install qt5-default qttools5-dev libx11-dev libx11-xcb-dev libglu1-mesa-dev libxi-dev libxext-dev googletest libgtest-dev flex bison
-      - uses: actions/checkout@v2
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libgl1-mesa-dev python3-dev ninja-build
+      - uses: actions/checkout@v4
 
-      - name: Run CMake with Ninja
-        uses: lukka/run-cmake@v2
-        id: runcmake
-        with:
-          cmakeListsOrSettingsJson: CMakeListsTxtAdvanced
-          cmakeListsTxtPath: '${{ github.workspace }}/TabsPls_Qt/LightSpeedFileExplorer/CMakeLists.txt'
-          buildWithCMakeArgs: '-- -v'
-          cmakeAppendedArgs: '-DUSE_PYTHON_COMPONENT=OFF'
-
-      - name: dir
-        run: find $RUNNER_WORKSPACE
-        shell: bash
+      - name: Configure and build with CMake
+        run: |
+          cmake -S "${{ github.workspace }}/TabsPls_Qt/LightSpeedFileExplorer" -B "${{ runner.temp }}/tabspls-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_PYTHON_COMPONENT=OFF
+          cmake --build "${{ runner.temp }}/tabspls-build" --verbose

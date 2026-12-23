@@ -4,6 +4,7 @@
 #include <vector>
 
 #include <FileSystemDefs.hpp>
+#include <cstdint>
 
 namespace FileSystem {
 class Directory;

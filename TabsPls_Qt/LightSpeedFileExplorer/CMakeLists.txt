@@ -86,7 +86,7 @@ add_executable(LightSpeedFileExplorer
   
   ${TS_FILES}
 )
-if(APPLE)
+if(UNIX)
   set_target_properties(LightSpeedFileExplorer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 endif()
 
@@ -121,7 +121,8 @@ else()
   message(STATUS "TabsPls Python component will NOT be used")
 
   #Stub the components that would otherwise be implemented by the Python components
-  target_sources(LightSpeedFileExplorer PRIVATE Send2Trash_stub.cpp EmbeddedPython_stub.cpp)
+  target_sources(LightSpeedFileExplorer PRIVATE Send2Trash_stub.cpp EmbeddedPython_stub.cpp Toolbar_stub.cpp)
+  target_include_directories(LightSpeedFileExplorer PRIVATE ../../TabsPls_Python/include)
 endif()
 
 if(WIN32)
@@ -177,7 +178,7 @@ target_sources(LightSpeedFileExplorer PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/res/re
 
 # Build EscapePod alongside the application.
 add_subdirectory(EscapePod)
-if(APPLE)
+if(UNIX)
   set_target_properties(EscapePod PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 else()
   add_custom_command(TARGET LightSpeedFileExplorer POST_BUILD
@@ -199,7 +200,7 @@ if(TABSPLS_BUILD_QT_TESTS)
     $<TARGET_PROPERTY:LightSpeedFileExplorer,INCLUDE_DIRECTORIES>)
   target_link_libraries(FileBrowserQtTests PRIVATE
     $<TARGET_PROPERTY:LightSpeedFileExplorer,LINK_LIBRARIES> Qt6::Test)
-  if(APPLE)
+  if(UNIX)
     set_target_properties(FileBrowserQtTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
   endif()
   add_test(NAME FileBrowserQtTests COMMAND FileBrowserQtTests)

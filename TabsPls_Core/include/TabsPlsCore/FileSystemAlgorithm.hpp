@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <ctime>
 #include <optional>
 #include <variant>
@@ -23,7 +24,7 @@ struct ScaledFileSize {
     bool operator==(const FileSystem::Algorithm::ScaledFileSize&) const;
 };
 
-ScaledFileSize ScaleSizeToLargestPossibleUnit(uintmax_t bytes);
+ScaledFileSize ScaleSizeToLargestPossibleUnit(std::uintmax_t bytes);
 std::string Format(ScaledFileSize, std::optional<int> mantissaLength = {});
 
 } // namespace Algorithm
