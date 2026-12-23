@@ -100,4 +100,14 @@ if(WIN32 AND USE_PYTHON_TESTS AND Python3_FOUND)
 	    OUTPUT_VARIABLE copy_python_lib_out
 	    ERROR_VARIABLE copy_python_lib_out)
     message(STATUS ${copy_python_lib_out})
+    # Extension modules such as _ctypes (needed by send2trash on Windows) live in the 'DLLs' folder
+    foreach(RuntimeLibraryDir ${Python3_RUNTIME_LIBRARY_DIRS})
+        if(EXISTS "${RuntimeLibraryDir}/DLLs")
+            execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink ${RuntimeLibraryDir}/DLLs ${CMAKE_BINARY_DIR}/DLLs
+                OUTPUT_VARIABLE link_python_dlls_out
+                ERROR_VARIABLE link_python_dlls_out)
+            message(STATUS "Linked ${RuntimeLibraryDir}/DLLs: ${link_python_dlls_out}")
+            break()
+        endif()
+    endforeach()
 endif()
