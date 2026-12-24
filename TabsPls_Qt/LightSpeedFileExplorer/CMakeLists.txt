@@ -15,7 +15,11 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 COMPONENTS Widgets Concurrent REQUIRED)
+if(WIN32)
+  find_package(Qt6 6.5 COMPONENTS Widgets Concurrent REQUIRED)
+else()
+  find_package(Qt6 COMPONENTS Widgets Concurrent REQUIRED)
+endif()
 
 set(TS_FILES LightSpeedFileExplorer_en_GB.ts)
 
@@ -97,10 +101,7 @@ if(WIN32)
   #This would be provided by the provision_embdeddable_python.py script
   install(DIRECTORY ${CMAKE_BINARY_DIR}/tabspls_embedded_python TYPE BIN)
 
-  #These would be provided automatically when using vcpkg
-  install(DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/plugins TYPE BIN)
   install(DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/ DESTINATION bin FILES_MATCHING PATTERN *.dll)
-  install(FILES ${CMAKE_BINARY_DIR}/$<CONFIG>/qt.conf TYPE BIN)
 
   set(TABSPLS_PORTABLE_WINDOWS OFF CACHE BOOL "Indicates the intention that the program will be deployed as a portable application. To be used from a thumb drive for instance.")
   if(TABSPLS_PORTABLE_WINDOWS)
@@ -169,6 +170,15 @@ endif()
 #Link against required Qt component
 target_link_libraries(LightSpeedFileExplorer
   PRIVATE Qt6::Widgets Qt6::Concurrent)
+
+if(WIN32)
+  qt6_generate_deploy_app_script(
+    TARGET LightSpeedFileExplorer
+    OUTPUT_SCRIPT deploy_script
+    NO_COMPILER_RUNTIME
+  )
+  install(SCRIPT ${deploy_script})
+endif()
 
 #Put the icon file in the build folder
 configure_file(../../res/boot_icon_32.png ${CMAKE_CURRENT_BINARY_DIR}/res/boot_icon_32.png COPYONLY)

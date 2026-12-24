@@ -71,6 +71,18 @@ jobs:
       - name: Package portable application
         run: cmake --build ${{ env.tabspls_build_dir }} --config Release --target package
 
+      - name: Verify portable package
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem "${{ github.workspace }}/TabsPls_Qt/LightSpeedFileExplorer/build/LightSpeedFileExplorer*.zip" | Select-Object -First 1
+          if (-not $archive) { throw "Portable package not found" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive.FullName)
+          try { $files = @($zip.Entries.FullName) } finally { $zip.Dispose() }
+          foreach ($pattern in @('(^|/)bin/LightSpeedFileExplorer\.exe$', '(^|/)bin/EscapePod\.exe$', '(^|/)bin/Qt6Core\.dll$', '(^|/)bin/freetype\.dll$', '(^|/)bin/qt\.conf$', '(^|/)platforms/qwindows\.dll$', '(^|/)tabspls_embedded_python/python310\.dll$')) {
+            if (-not ($files -match $pattern)) { throw "Package is missing $pattern" }
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: LightSpeedFileExplorer-portable

@@ -95,7 +95,7 @@ ctest --test-dir TabsPls_Qt/LightSpeedFileExplorer/build -R FileBrowserQtTests -
 ### Main app
 Dependencies:
 * cmake (for building)
-* Qt 6 Widgets and Concurrent
+* Qt 6 Widgets and Concurrent (Qt 6.5 or later on Windows)
 * \<filesystem\> (from C++17 standard library)
 * Python development files and `send2trash` when Python support is enabled
 
