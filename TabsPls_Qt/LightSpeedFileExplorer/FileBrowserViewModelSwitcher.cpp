@@ -1,6 +1,7 @@
 #include "FileBrowserViewModelSwitcher.hpp"
 
 #include <QAbstractItemModel>
+#include <QHeaderView>
 #include <QTableView>
 #include <QWidget>
 
@@ -20,6 +21,10 @@ FileBrowserViewModelSwitcher::FileBrowserViewModelSwitcher(
 
     if (auto* model = GetActiveModel()) {
         ConnectModelRedirectionSignals(model);
+        if (dynamic_cast<FileListViewModel*>(model)) {
+            m_tableView.horizontalHeader()->setSortIndicator(0, Qt::AscendingOrder);
+            m_tableView.setSortingEnabled(true);
+        }
     }
 }
 
@@ -53,6 +58,7 @@ void FileBrowserViewModelSwitcher::ConnectModelRedirectionSignals(QAbstractItemM
         QObject::connect(hierarchyModel, &FileListViewModel::directoryLoadFailed, this,
                          &FileBrowserViewModelProvider::directoryLoadFailed);
     }
+    QObject::connect(model, &QAbstractTableModel::layoutChanged, this, [this] { emit layoutChanged(); });
 }
 
 template <typename Model> void FileBrowserViewModelSwitcher::RequestModel() {
@@ -61,11 +67,14 @@ template <typename Model> void FileBrowserViewModelSwitcher::RequestModel() {
         auto* currentModelParent = dynamic_cast<QWidget*>(currentModel->parent());
         auto* model = new Model(currentModelParent, *currentModelParent->style(),
                                 FromRawPath(m_currentDirectoryProvider.lock()->GetCurrentDir().path()));
+        m_tableView.setSortingEnabled(false);
         m_tableView.setModel(model);
         ConnectModelRedirectionSignals(model);
         delete currentModel;
         emit modelReset();
         const auto* hierarchyModel = qobject_cast<FileListViewModel*>(model);
         emit loadingChanged(hierarchyModel && hierarchyModel->IsLoading());
+        if (dynamic_cast<FileListViewModel*>(model))
+            m_tableView.setSortingEnabled(true);
     }
 }

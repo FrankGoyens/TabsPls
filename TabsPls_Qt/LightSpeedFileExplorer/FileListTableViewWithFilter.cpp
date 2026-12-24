@@ -122,6 +122,8 @@ FileListTableViewWithFilter::FileListTableViewWithFilter(std::shared_ptr<Current
     const auto applyNewFilterClosure = CreateFilterUpdatedClosure(*m_fileListTableView);
 
     connect(m_filterField, &QLineEdit::textChanged, applyNewFilterClosure);
+    connect(m_viewModelSwitcher.get(), &FileBrowserViewModelProvider::layoutChanged,
+            [this, applyNewFilterClosure]() { applyNewFilterClosure(m_filterField->text()); });
     connect(m_filterField, &QLineEdit::textChanged, [this](const auto& filter) {
         if (filter == "") {
             m_filterField->hide();

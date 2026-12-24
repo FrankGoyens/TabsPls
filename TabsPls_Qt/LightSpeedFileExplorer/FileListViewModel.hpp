@@ -10,6 +10,7 @@
 #include <QString>
 
 #include "DirectoryChanger.hpp"
+#include "FileEntryModel.hpp"
 
 class QStyle;
 
@@ -30,6 +31,7 @@ class FileListViewModel final : public QAbstractTableModel, public DirectoryChan
     QVariant data(const QModelIndex& index, int role) const override;
     bool setData(const QModelIndex& index, const QVariant& value, int role) override;
     Qt::ItemFlags flags(const QModelIndex& index) const override;
+    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
     QHash<int, QByteArray> roleNames() const override {
         return {{Qt::DisplayRole, "display"}, {Qt::DecorationRole, "icon_decoration"}, {Qt::UserRole, "full_paths"}};
@@ -55,6 +57,10 @@ class FileListViewModel final : public QAbstractTableModel, public DirectoryChan
     std::vector<QString> m_displayDateModified;
     std::vector<QString> m_fullPaths;
     std::vector<QIcon> m_icons;
+    std::vector<FileEntryModel::FileEntry> m_fileEntries;
+    std::vector<int> m_rowOrder;
+    int m_sortColumn = -1;
+    Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
 
     QStyle& m_styleProvider;
 
@@ -66,6 +72,7 @@ class FileListViewModel final : public QAbstractTableModel, public DirectoryChan
     mutable QSet<int> m_requestedIconRows;
 
     void StartIconRetrieval(int row) const;
+    void SortRows();
 
     std::optional<std::reference_wrapper<const std::vector<QString>>> GetDisplayDataForColumn(int column) const;
     [[nodiscard]] bool ShouldProceedWithRename(int row, int col, const QString& value);
