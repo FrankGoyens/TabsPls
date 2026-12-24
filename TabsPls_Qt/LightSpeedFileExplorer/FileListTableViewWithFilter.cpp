@@ -64,6 +64,28 @@ static void HideRowRangeUsingFilter(FileListTableView& tableView, const QModelIn
     }
 }
 
+static QProgressBar* CreateLoadingBar(QWidget* parent, FileBrowserViewModelProvider& provider,
+                                      QAbstractItemModel* model) {
+    auto* loadingBar = new QProgressBar;
+    loadingBar->setRange(0, 0);
+    loadingBar->hide();
+    auto* loadingTimer = new QTimer(parent);
+    loadingTimer->setSingleShot(true);
+    loadingTimer->setTimerType(Qt::PreciseTimer);
+    loadingTimer->setInterval(1000);
+    QObject::connect(loadingTimer, &QTimer::timeout, loadingBar, &QWidget::show);
+    const auto setLoading = [loadingBar, loadingTimer](bool loading) {
+        loadingTimer->stop();
+        loadingBar->hide();
+        if (loading)
+            loadingTimer->start();
+    };
+    QObject::connect(&provider, &FileBrowserViewModelProvider::loadingChanged, parent, setLoading);
+    if (const auto* hierarchyModel = qobject_cast<FileListViewModel*>(model))
+        setLoading(hierarchyModel->IsLoading());
+    return loadingBar;
+}
+
 FileListTableViewWithFilter::FileListTableViewWithFilter(std::shared_ptr<CurrentDirectoryFileOp> currentDirFileOp,
                                                          std::unique_ptr<QAbstractTableModel> viewModel) {
     auto* filterField = new FilterHookedLineEdit;
@@ -85,25 +107,9 @@ FileListTableViewWithFilter::FileListTableViewWithFilter(std::shared_ptr<Current
     });
 
     auto* vbox = new QVBoxLayout;
-    auto* loadingBar = new QProgressBar;
-    loadingBar->setRange(0, 0);
-    loadingBar->hide();
-    auto* loadingTimer = new QTimer(this);
-    loadingTimer->setSingleShot(true);
-    loadingTimer->setTimerType(Qt::PreciseTimer);
-    loadingTimer->setInterval(1000);
-    connect(loadingTimer, &QTimer::timeout, loadingBar, &QWidget::show);
-    const auto setLoading = [loadingBar, loadingTimer](bool loading) {
-        loadingTimer->stop();
-        loadingBar->hide();
-        if (loading)
-            loadingTimer->start();
-    };
-    connect(m_viewModelSwitcher.get(), &FileBrowserViewModelProvider::loadingChanged, this, setLoading);
+    auto* loadingBar = CreateLoadingBar(this, *m_viewModelSwitcher, m_fileListTableView->model());
     connect(m_viewModelSwitcher.get(), &FileBrowserViewModelProvider::directoryLoadFailed, this,
             [this](const QString& message) { QMessageBox::critical(this, tr("Unable to load directory"), message); });
-    if (const auto* hierarchyModel = qobject_cast<FileListViewModel*>(m_fileListTableView->model()))
-        setLoading(hierarchyModel->IsLoading());
 
     vbox->addWidget(m_fileListTableView);
     vbox->addWidget(loadingBar);
