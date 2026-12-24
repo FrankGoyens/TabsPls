@@ -1,7 +1,9 @@
 #include "FileListViewModel.hpp"
 
 #include <algorithm>
+#include <numeric>
 
+#include <QCollator>
 #include <QFutureWatcher>
 #include <QStyle>
 #include <QThreadPool>
@@ -29,6 +31,7 @@ struct DirectoryContents {
     std::vector<QString> sizes;
     std::vector<QString> dates;
     std::vector<QString> paths;
+    std::vector<FileEntryModel::FileEntry> fileEntries;
     int fileCount = 0;
     int parentRowCount = 0;
     QString error;
@@ -71,9 +74,12 @@ DirectoryContents RetrieveDirectoryContents(const QString& directory, const std:
         for (const auto& file : files) {
             if (cancelled)
                 return {};
+            const auto size = FileSystem::GetFileSize(file);
+            const auto modified = FileSystem::GetLastWriteTime(file);
+            result.fileEntries.push_back({file, modified, size});
             result.names.push_back(FromRawPath(FileSystem::GetFilename(file)));
-            result.sizes.push_back(FileEntryModel::FormatSize(FileSystem::GetFileSize(file)));
-            result.dates.push_back(FileEntryModel::FormatDateLastModified(FileSystem::GetLastWriteTime(file)));
+            result.sizes.push_back(FileEntryModel::FormatSize(size));
+            result.dates.push_back(FileEntryModel::FormatDateLastModified(modified));
             result.paths.push_back(FromRawPath(file.path()));
         }
         for (const auto& subdir : dirs) {
@@ -102,22 +108,25 @@ FileListViewModel::~FileListViewModel() noexcept {
 }
 
 QVariant FileListViewModel::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() < 0 || static_cast<size_t>(index.row()) >= m_displayName.size())
+    if (!index.isValid() || index.row() < 0 || static_cast<size_t>(index.row()) >= m_displayName.size() ||
+        index.row() >= static_cast<int>(m_rowOrder.size()))
         return {};
+
+    const auto row = m_rowOrder[index.row()];
     switch (role) {
     case Qt::EditRole:
     case Qt::DisplayRole:
         if (const auto& displayColumn = GetDisplayDataForColumn(index.column())) {
-            return displayColumn->get()[index.row()];
+            return displayColumn->get()[row];
         }
         return "";
     case Qt::UserRole:
-        return m_fullPaths[index.row()];
+        return m_fullPaths[row];
     case Qt::DecorationRole:
         if (index.column() == 0) {
-            if (index.row() >= m_parentRowCount && index.row() < m_parentRowCount + m_fileCount)
-                StartIconRetrieval(index.row());
-            return m_icons[index.row()];
+            if (row >= m_parentRowCount && row < m_parentRowCount + m_fileCount)
+                StartIconRetrieval(row);
+            return m_icons[row];
         }
         break;
     default:
@@ -157,9 +166,13 @@ bool FileListViewModel::ShouldProceedWithRename(int row, int col, const QString&
 }
 
 bool FileListViewModel::setData(const QModelIndex& index, const QVariant& value, int role) {
+    if (!index.isValid() || index.row() < 0 || index.row() >= static_cast<int>(m_rowOrder.size()))
+        return false;
+
+    const auto row = m_rowOrder[index.row()];
     if (value.type() == QVariant::Type::String) {
 
-        if (!ShouldProceedWithRename(index.row(), index.column(), value.toString())) {
+        if (!ShouldProceedWithRename(row, index.column(), value.toString())) {
             return false;
         }
 
@@ -197,7 +210,7 @@ bool FileListViewModel::setData(const QModelIndex& index, const QVariant& value,
 
         return true;
     } else if (role == Qt::DecorationRole && value.type() == QVariant::Type::Icon) {
-        m_icons[index.row()] = qvariant_cast<QIcon>(value);
+        m_icons[row] = qvariant_cast<QIcon>(value);
         return true;
     }
     return false;
@@ -210,7 +223,7 @@ Qt::ItemFlags FileListViewModel::flags(const QModelIndex& index) const {
         return defaultFlags;
 
     // The parent directory field should be readonly
-    if (m_displayName.front() == ".." && index.row() == 0)
+    if (index.isValid() && data(index, Qt::UserRole).toString() == "..")
         return defaultFlags;
 
     // Anything other than the name field should be readonly
@@ -232,6 +245,8 @@ void FileListViewModel::ChangeDirectory(const QString& dir) {
     m_displayDateModified.clear();
     m_fullPaths.clear();
     m_icons.clear();
+    m_fileEntries.clear();
+    m_rowOrder.clear();
     m_requestedIconRows.clear();
     m_fileCount = 0;
     m_parentRowCount = 0;
@@ -260,12 +275,16 @@ void FileListViewModel::ChangeDirectory(const QString& dir) {
             m_displaySize = std::move(result.sizes);
             m_displayDateModified = std::move(result.dates);
             m_fullPaths = std::move(result.paths);
+            m_fileEntries = std::move(result.fileEntries);
             m_fileCount = result.fileCount;
             m_parentRowCount = result.parentRowCount;
             const auto dirIcon = m_styleProvider.standardIcon(QStyle::SP_DirIcon);
             const auto fileIcon = m_styleProvider.standardIcon(QStyle::SP_FileIcon);
             m_icons.assign(m_displayName.size(), dirIcon);
             std::fill_n(m_icons.begin() + m_parentRowCount, m_fileCount, fileIcon);
+            m_rowOrder.resize(m_displayName.size());
+            std::iota(m_rowOrder.begin(), m_rowOrder.end(), 0);
+            SortRows();
             endInsertRows();
         }
         if (*cancelled)
@@ -299,6 +318,64 @@ void FileListViewModel::StartIconRetrieval(int row) const {
 
 int FileListViewModel::rowCount(const QModelIndex&) const { return static_cast<int>(m_displayName.size()); }
 
+void FileListViewModel::SortRows() {
+    if (m_sortColumn < 0)
+        return;
+
+    const int firstEntry = !m_fullPaths.empty() && m_fullPaths.front() == ".." ? 1 : 0;
+    const int firstDirectory = firstEntry + static_cast<int>(m_fileEntries.size());
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    collator.setNumericMode(true);
+
+    std::sort(m_rowOrder.begin() + firstEntry, m_rowOrder.end(), [&](int left, int right) {
+        const bool leftIsDirectory = left >= firstDirectory;
+        const bool rightIsDirectory = right >= firstDirectory;
+        if (leftIsDirectory != rightIsDirectory)
+            return leftIsDirectory;
+
+        int comparison = 0;
+        if (!leftIsDirectory && m_sortColumn == 1) {
+            const auto leftSize = m_fileEntries[left - firstEntry].size;
+            const auto rightSize = m_fileEntries[right - firstEntry].size;
+            comparison = (leftSize > rightSize) - (leftSize < rightSize);
+        } else if (!leftIsDirectory && m_sortColumn == 2) {
+            const auto leftDate = m_fileEntries[left - firstEntry].lastModificationDate;
+            const auto rightDate = m_fileEntries[right - firstEntry].lastModificationDate;
+            comparison = (leftDate > rightDate) - (leftDate < rightDate);
+        }
+        if (comparison == 0)
+            comparison = collator.compare(m_displayName[left], m_displayName[right]);
+        if (comparison == 0)
+            comparison = QString::compare(m_displayName[left], m_displayName[right], Qt::CaseSensitive);
+        if (comparison == 0)
+            return left < right;
+        return m_sortOrder == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+    });
+}
+
+void FileListViewModel::sort(int column, Qt::SortOrder order) {
+    if (column < 0 || column >= columnCount())
+        return;
+
+    m_sortColumn = column;
+    m_sortOrder = order;
+    emit layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
+    const auto oldIndexes = persistentIndexList();
+    const auto oldOrder = m_rowOrder;
+    SortRows();
+
+    std::vector<int> newRows(m_rowOrder.size());
+    for (int row = 0; row < static_cast<int>(m_rowOrder.size()); ++row)
+        newRows[m_rowOrder[row]] = row;
+    QModelIndexList newIndexes;
+    newIndexes.reserve(oldIndexes.size());
+    for (const auto& index : oldIndexes)
+        newIndexes.append(this->index(newRows[oldOrder[index.row()]], index.column()));
+    changePersistentIndexList(oldIndexes, newIndexes);
+    emit layoutChanged({}, QAbstractItemModel::VerticalSortHint);
+}
+
 QVariant FileListViewModel::headerData(int section, Qt::Orientation, int role) const {
     if (static_cast<unsigned>(section) >= tableHeaders.size())
         return {};
@@ -321,8 +398,11 @@ void FileListViewModel::RefreshIcon(QIcon icon, const QString& fullPath, QVarian
 
     /*Don't update unless it's still the right filepath for the given index
     Also don't update when the index is out of range*/
-    if (index < m_icons.size() && index < m_fullPaths.size() && m_fullPaths[index] == fullPath) {
-        const auto modelIndex = createIndex(index, 0);
+    if (index >= 0 && index < m_icons.size() && index < m_fullPaths.size() && m_fullPaths[index] == fullPath) {
+        const auto row = std::find(m_rowOrder.begin(), m_rowOrder.end(), index);
+        if (row == m_rowOrder.end())
+            return;
+        const auto modelIndex = createIndex(static_cast<int>(std::distance(m_rowOrder.begin(), row)), 0);
         if (setData(modelIndex, icon, Qt::DecorationRole)) {
             emit dataChanged(modelIndex, modelIndex, {Qt::DecorationRole});
         }

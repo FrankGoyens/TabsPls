@@ -22,6 +22,7 @@ Have the same file explorer on all platforms.
 * Drag 'n Drop: Drag files and/or directories to other programs, or from other programs.
 * Instant filter: no separate searching context. Just type, and only the matching files and directories remain.
 * Hierarchical directory listings load in the background, with a progress indicator for slower loads.
+* Sort the hierarchical view by clicking the Name, Size, or Date modified column header. Click again to reverse the order; folders stay above files.
 * Directory flattening: recursively show all files under a directory.
 * Address bar tab-completion: press tab while typing a directory address to append the next directory.
 * Recycle: Send files/directories to the Trash (or Recycling bin) where you may still retrieve them.
@@ -118,3 +119,5 @@ Building:
 3. Execute `cmake --build . --config Release` (do not forget the dot)
 4. Execute `ctest . -C Release` (do not forget the dot)
 4. Done!
+
+The Qt model tests can also be built from the main app source with `-DBUILD_TESTING=ON`, then run with `ctest`. They require Qt Test in addition to the main app dependencies.

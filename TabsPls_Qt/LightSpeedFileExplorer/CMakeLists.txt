@@ -202,6 +202,7 @@ option(TABSPLS_BUILD_QT_TESTS "Build Qt file browser tests" OFF)
 if(TABSPLS_BUILD_QT_TESTS)
   find_package(Qt6 COMPONENTS Test REQUIRED)
   enable_testing()
+
   get_target_property(qt_test_sources LightSpeedFileExplorer SOURCES)
   list(REMOVE_ITEM qt_test_sources main.cpp)
   add_executable(FileBrowserQtTests ${qt_test_sources} tests/FileBrowserQtTests.cpp)
@@ -215,6 +216,24 @@ if(TABSPLS_BUILD_QT_TESTS)
   endif()
   add_test(NAME FileBrowserQtTests COMMAND FileBrowserQtTests)
   set_tests_properties(FileBrowserQtTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+  add_executable(FileListViewModelTest
+    ../../TabsPls_Test/testFileListViewModel.cpp
+    FileListViewModel.hpp FileListViewModel.cpp
+    FileEntryModel.cpp FileSystemDefsConversion.cpp
+    IconRetrievalRunnable.hpp AssociatedIconProvider_stub.cpp
+    FileBrowserViewModelProvider.hpp FileBrowserViewModelSwitcher.cpp
+    FlattenedDirectoryViewModel.hpp FlattenedDirectoryViewModel.cpp
+    FileRetrievalRunnable.hpp FileRetrievalRunnable.cpp FileRetrievalByDispatch.cpp
+  )
+  target_include_directories(FileListViewModelTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(FileListViewModelTest PRIVATE
+    TabsPls_Core_StdFileSystem Qt6::Widgets Qt6::Concurrent Qt6::Test)
+  if(APPLE)
+    set_target_properties(FileListViewModelTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+  endif()
+  add_test(NAME FileListViewModelTest COMMAND FileListViewModelTest)
+  set_tests_properties(FileListViewModelTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 if(APPLE)
