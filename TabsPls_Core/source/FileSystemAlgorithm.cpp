@@ -35,7 +35,7 @@ RawPath CombineDirectoryAndName(const FileSystem::Directory& dir, const FileSyst
 }
 
 std::string FormatAsFileTimestamp(const std::time_t& timestamp) {
-    struct tm localTimeBuf {};
+    struct tm localTimeBuf{};
 #if defined(WIN32) || defined(_WIN32)
     ::localtime_s(&localTimeBuf, &timestamp);
 #else

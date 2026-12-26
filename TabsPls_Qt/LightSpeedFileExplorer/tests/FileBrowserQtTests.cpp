@@ -56,6 +56,7 @@ class FileBrowserQtTests : public QObject {
     void latestDirectoryWinsAndIndicatorIsDelayed();
     void completedStaleResultIsIgnored();
     void failedLoadReportsError();
+    void sortingWhileLoadingUsesNewDirectory();
     void switchingModelsHidesIndicator();
     void destroyingModelDuringLoadIsSafe();
 };
@@ -99,12 +100,12 @@ void FileBrowserQtTests::latestDirectoryWinsAndIndicatorIsDelayed() {
     QVERIFY(!bar->isVisible());
     QCOMPARE(modelPtr->rowCount(), 3);
     QCOMPARE(modelPtr->data(modelPtr->index(0, 0), Qt::DisplayRole).toString(), QString(".."));
-    QCOMPARE(modelPtr->data(modelPtr->index(1, 0), Qt::DisplayRole).toString(), QString("new.txt"));
-    QCOMPARE(modelPtr->data(modelPtr->index(2, 0), Qt::DisplayRole).toString(), QString("folder"));
-    QCOMPARE(modelPtr->data(modelPtr->index(1, 0), Qt::UserRole).toString(), second.filePath("new.txt"));
-    QCOMPARE(modelPtr->data(modelPtr->index(1, 1), Qt::DisplayRole).toString(), QString("5 B"));
-    QVERIFY(!widget.GetFileListTableView().isRowHidden(1));
-    QVERIFY(widget.GetFileListTableView().isRowHidden(2));
+    QCOMPARE(modelPtr->data(modelPtr->index(1, 0), Qt::DisplayRole).toString(), QString("folder"));
+    QCOMPARE(modelPtr->data(modelPtr->index(2, 0), Qt::DisplayRole).toString(), QString("new.txt"));
+    QCOMPARE(modelPtr->data(modelPtr->index(2, 0), Qt::UserRole).toString(), second.filePath("new.txt"));
+    QCOMPARE(modelPtr->data(modelPtr->index(2, 1), Qt::DisplayRole).toString(), QString("5 B"));
+    QVERIFY(widget.GetFileListTableView().isRowHidden(1));
+    QVERIFY(!widget.GetFileListTableView().isRowHidden(2));
     QTest::qWait(1100);
     QVERIFY(!bar->isVisible());
 }
@@ -140,6 +141,30 @@ void FileBrowserQtTests::failedLoadReportsError() {
     QVERIFY(!errors.front().front().toString().isEmpty());
     QCOMPARE(model.rowCount(), 0);
     QVERIFY(!model.IsLoading());
+}
+
+void FileBrowserQtTests::sortingWhileLoadingUsesNewDirectory() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile a(directory.filePath("a"));
+    QFile b(directory.filePath("b"));
+    QVERIFY(a.open(QIODevice::WriteOnly));
+    QVERIFY(b.open(QIODevice::WriteOnly));
+    a.close();
+    b.close();
+
+    FileListViewModel model(nullptr, *QApplication::style(), directory.path());
+    QTRY_VERIFY_WITH_TIMEOUT(!model.IsLoading(), 5000);
+    model.sort(0, Qt::AscendingOrder);
+    PoolBlocker blocker;
+    model.RefreshDirectory(directory.path());
+    QCOMPARE(model.rowCount(), 0);
+    model.sort(0, Qt::DescendingOrder);
+    blocker.Unblock();
+    QTRY_VERIFY_WITH_TIMEOUT(!model.IsLoading(), 5000);
+    QCOMPARE(model.rowCount(), 3);
+    QCOMPARE(model.data(model.index(1, 0), Qt::DisplayRole).toString(), QString("b"));
+    QCOMPARE(model.data(model.index(2, 0), Qt::DisplayRole).toString(), QString("a"));
 }
 
 void FileBrowserQtTests::switchingModelsHidesIndicator() {

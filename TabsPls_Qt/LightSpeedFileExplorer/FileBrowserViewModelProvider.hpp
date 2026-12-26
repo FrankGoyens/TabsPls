@@ -17,4 +17,5 @@ class FileBrowserViewModelProvider : public QObject {
     void rowsInserted(const QModelIndex&, int, int);
     void loadingChanged(bool loading);
     void directoryLoadFailed(const QString& message);
+    void layoutChanged();
 };
